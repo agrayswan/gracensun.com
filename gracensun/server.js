@@ -190,6 +190,18 @@ const MIME = {
   '.webp': 'image/webp', '.avif': 'image/avif', '.ico': 'image/x-icon', '.woff2': 'font/woff2', '.pdf': 'application/pdf',
 };
 
+// A fingerprint of each file's contents, so browsers can tell when it changed.
+const etagCache = new Map();
+async function etagFor(file, stat) {
+  const key = `${file}:${stat.size}:${stat.mtimeMs}`;
+  let tag = etagCache.get(key);
+  if (!tag) {
+    tag = `"${crypto.createHash('sha1').update(await fsp.readFile(file)).digest('base64url').slice(0, 20)}"`;
+    etagCache.set(key, tag);
+  }
+  return tag;
+}
+
 async function serveStatic(req, res, pathname) {
   let rel;
   try { rel = decodeURIComponent(pathname); } catch { return send(res, 400, 'Bad request'); }
@@ -200,13 +212,18 @@ async function serveStatic(req, res, pathname) {
     const stat = await fsp.stat(file);
     if (!stat.isFile()) throw new Error('not a file');
     const ext = path.extname(file).toLowerCase();
-    res.writeHead(200, {
-      'Content-Type': MIME[ext] || 'application/octet-stream',
-      'Content-Length': stat.size,
-      'Cache-Control': ext === '.html' ? 'no-cache' : 'public, max-age=3600',
+    const etag = await etagFor(file, stat);
+    // Browsers keep a copy but check it on every visit, so a new upload shows up right away.
+    const headers = {
+      'Cache-Control': 'no-cache',
+      ETag: etag,
       'X-Content-Type-Options': 'nosniff',
       'Referrer-Policy': 'strict-origin-when-cross-origin',
-    });
+    };
+    const sent = String(req.headers['if-none-match'] || '').split(',').map((t) => t.trim().replace(/^W\//, ''));
+    if (sent.includes(etag)) { res.writeHead(304, headers); return res.end(); }
+    res.writeHead(200, { ...headers, 'Content-Type': MIME[ext] || 'application/octet-stream', 'Content-Length': stat.size });
+    if (req.method === 'HEAD') return res.end();
     fs.createReadStream(file).pipe(res);
   } catch {
     send(res, 404, 'Not found');
@@ -327,6 +344,22 @@ async function handleWebhook(req, res) {
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://localhost');
   const { pathname } = url;
+
+  // HTTPS: Railway terminates TLS and tells us the original protocol in X-Forwarded-Proto.
+  const proto = String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim();
+  const host = String(req.headers['x-forwarded-host'] || req.headers.host || '');
+  if (proto === 'http' && host && !/^(localhost|127\.0\.0\.1)(:\d+)?$/.test(host)) {
+    if (req.method === 'GET' || req.method === 'HEAD') {
+      res.writeHead(301, { Location: `https://${host}${req.url}` });
+      return res.end();
+    }
+    return send(res, 400, { error: 'Use HTTPS.' });
+  }
+  if (proto === 'https') res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+  res.setHeader('X-Frame-Options', 'DENY');
+  res.setHeader('Content-Security-Policy', "frame-ancestors 'none'; base-uri 'self'; object-src 'none'");
+  res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+
   try {
     if (pathname === '/api/offerings' && req.method === 'GET') return send(res, 200, await getOfferings());
 
