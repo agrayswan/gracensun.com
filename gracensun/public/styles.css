@@ -142,9 +142,26 @@ main > section { max-width: var(--max); margin: 0 auto; padding: clamp(3rem, 7vw
 /* about */
 .about { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 20rem); gap: clamp(2rem, 6vw, 5rem); align-items: start; }
 .about-copy p:first-of-type { font-size: var(--fs-md); }
-.portrait { margin: 0; }
-.portrait img { width: 100%; height: auto; display: block; border-radius: 48% 48% 0.6rem 0.6rem / 32% 32% 0.6rem 0.6rem; box-shadow: 0 0 0 6px var(--paper); }
-@media (max-width: 820px) { .about { grid-template-columns: 1fr; } .portrait { max-width: 18rem; } }
+.signoff { margin-top: 2rem; color: var(--ink-soft); }
+.signoff-name { display: block; font-family: var(--display); font-size: var(--fs-lg); color: var(--ink); margin-top: 0.25rem; }
+/* portrait: an arched window with the sun rising behind it and a patina outline offset like a shadow */
+.portrait { margin: 0; position: relative; isolation: isolate; --arch: 50% 50% 0.6rem 0.6rem / 34% 34% 0.6rem 0.6rem; }
+.portrait::after {
+  content: ""; position: absolute; inset: 0; z-index: -1;
+  border: 1.5px solid var(--verdigris); border-radius: var(--arch);
+  transform: translate(0.85rem, 0.85rem);
+}
+.portrait-sun {
+  position: absolute; z-index: -2; width: 46%; aspect-ratio: 1; top: -9%; right: -14%; border-radius: 50%;
+  background: radial-gradient(circle at 40% 38%, #FFE9A8 0 18%, var(--brass) 62%, var(--brass-deep) 100%);
+  box-shadow: 0 0 0 10px rgba(231, 164, 31, 0.14), 0 0 60px 26px rgba(255, 210, 110, 0.4);
+}
+.portrait img {
+  position: relative; width: 100%; height: auto; display: block;
+  border-radius: var(--arch); box-shadow: 0 0 0 6px var(--paper);
+  filter: saturate(0.92) sepia(0.07) contrast(1.02);  /* nudges the photo toward the page's warm light */
+}
+@media (max-width: 820px) { .about { grid-template-columns: 1fr; } .portrait { width: min(15rem, 72vw); order: -1; margin-top: 1.5rem; } }
 
 /* offerings: rows, not cards */
 .offer-list { border-top: 1.5px solid var(--ink); }
@@ -318,6 +335,28 @@ main > section { max-width: var(--max); margin: 0 auto; padding: clamp(3rem, 7vw
 
 .site-footer { max-width: var(--max); margin: 0 auto; padding: 2rem var(--gutter) 3rem; display: flex; justify-content: space-between; gap: 1rem; font-size: var(--fs-sm); color: var(--ink-soft); border-top: 1px solid color-mix(in srgb, var(--ink) 18%, transparent); }
 .site-footer p { margin: 0; }
+
+/* ---------- night: Booking, Contact, footer, and the header once the sky is dark ---------- */
+.night {
+  --ink: #EAF3EE;
+  --ink-soft: #B9CFC7;
+  --verdigris: #8FD8C9;
+  --paper: #18333A;
+  --orchid: #EE9CC4;
+  color: var(--ink);
+}
+.night a:hover { color: #FFFFFF; }
+.night .btn, .night .btn:hover, .night .step-n { color: #14332E; }
+.night .btn-quiet { background: transparent; color: var(--verdigris); }
+.night .btn-quiet:hover { background: rgba(143, 216, 201, 0.1); color: var(--ink); }
+.night .btn[disabled] { background: rgba(234, 243, 238, 0.1); border-color: rgba(234, 243, 238, 0.22); color: #9FB3AD; }
+.night .form-error { color: #F4A3C6; }
+.night .field input, .night .field textarea { border-color: rgba(234, 243, 238, 0.28); }
+.site-header .wordmark, .site-header nav a { transition: color 400ms ease; }
+.site-header.night .sun {
+  background: radial-gradient(circle at 38% 36%, #FFFFFF 0 20%, #E3E8EE 58%, #B6C0CC 100%);
+  box-shadow: 0 0 0 6px rgba(226, 234, 242, 0.12), 0 0 28px 10px rgba(205, 222, 240, 0.32);
+}
 
 /* confirmation page */
 .status-page { max-width: 40rem; margin: 0 auto; padding: clamp(4rem, 12vw, 8rem) var(--gutter); }

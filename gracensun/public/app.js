@@ -4,23 +4,45 @@ import { initAtlas } from './map.js';
 
 const $ = (s, root = document) => root.querySelector(s);
 
-/* ---------- the day cycle: sky colour and the sun follow scroll ---------- */
-const SKY = [
-  { at: 0.0, top: '#F7D8BC', bottom: '#DCEDE3' }, // dawn
-  { at: 0.5, top: '#CDE8EA', bottom: '#E3F2E6' }, // noon
-  { at: 1.0, top: '#E6D2E6', bottom: '#F6DFCC' }, // dusk
+/* ---------- the day cycle: the sky darkens from dawn to night as you scroll ----------
+   Light skies sit behind dark text (About, Offerings). The sunset happens while the dark
+   communities band fills the screen, so text never sits on a mid-tone sky. Booking, Contact
+   and the footer are marked .night in the HTML and use light text on the night sky. */
+const LIGHT = [
+  { top: '#F7D8BC', bottom: '#DCEDE3' }, // dawn
+  { top: '#D3E9E4', bottom: '#E3F0E2' }, // day
+  { top: '#F3D6AE', bottom: '#EEDBBB' }, // golden afternoon
+];
+const NIGHT = [
+  { top: '#21405A', bottom: '#173039' }, // early night
+  { top: '#0F1E2E', bottom: '#0B191E' }, // deep night
 ];
 const hex = (c) => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16));
-const mix = (a, b, t) => {
-  const [x, y] = [hex(a), hex(b)];
-  return `rgb(${x.map((v, i) => Math.round(v + (y[i] - v) * t)).join(' ')})`;
+const mixRGB = (a, b, t) => { const [x, y] = [hex(a), hex(b)]; return x.map((v, i) => Math.round(v + (y[i] - v) * t)); };
+const toHex = (rgb) => `#${rgb.map((v) => v.toString(16).padStart(2, '0')).join('')}`;
+const mixPair = (a, b, t) => ({ top: toHex(mixRGB(a.top, b.top, t)), bottom: toHex(mixRGB(a.bottom, b.bottom, t)) });
+const clamp01 = (n) => Math.min(1, Math.max(0, n));
+const along = (stops, t) => {
+  const seg = (stops.length - 1) * clamp01(t);
+  const i = Math.min(stops.length - 2, Math.floor(seg));
+  return mixPair(stops[i], stops[i + 1], seg - i);
+};
+const luminance = (h) => {
+  const [r, g, b] = hex(h).map((v) => { const c = v / 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
 };
 
-function skyAt(p) {
-  const i = p < SKY[1].at ? 0 : 1;
-  const [a, b] = [SKY[i], SKY[i + 1]];
-  const t = (p - a.at) / (b.at - a.at);
-  return { top: mix(a.top, b.top, t), bottom: mix(a.bottom, b.bottom, t) };
+function skyFor(y, vh, max) {
+  const band = document.getElementById('map');
+  if (!band) return along(LIGHT, y / max);
+  const top = band.offsetTop;
+  const bottom = top + band.offsetHeight;
+  const lightEnd = Math.max(1, top - vh);          // band starts to appear at the bottom
+  const duskEnd = Math.max(top + 1, bottom - vh);  // band about to leave the bottom
+  if (y <= lightEnd) return along(LIGHT, y / lightEnd);
+  if (y < top) return LIGHT[LIGHT.length - 1];
+  if (y < duskEnd) return mixPair(LIGHT[LIGHT.length - 1], NIGHT[0], (y - top) / (duskEnd - top));
+  return mixPair(NIGHT[0], NIGHT[1], clamp01((y - duskEnd) / Math.max(1, max - duskEnd)));
 }
 
 function initDayCycle() {
@@ -30,11 +52,13 @@ function initDayCycle() {
 
   const update = () => {
     queued = false;
-    const max = Math.max(1, root.scrollHeight - window.innerHeight);
+    const vh = window.innerHeight;
+    const max = Math.max(1, root.scrollHeight - vh);
     const p = Math.min(1, Math.max(0, window.scrollY / max));
-    const sky = skyAt(p);
+    const sky = skyFor(window.scrollY, vh, max);
     root.style.setProperty('--sky-top', sky.top);
     root.style.setProperty('--sky-bottom', sky.bottom);
+    header.classList.toggle('night', luminance(sky.top) < 0.3); // light header text and a moon after dark
 
     // The sun rides the dotted arc in the header: a quadratic curve from (0,96) via (500,-60) to (1000,96).
     const t = reducedMotion() ? 0.5 : 0.06 + p * 0.88;
