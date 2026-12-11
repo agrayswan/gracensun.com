@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>Your booking | Gracen Rae</title>
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Gloock&family=Hanken+Grotesk:wght@400;500;600&display=swap">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body style="--sky-top:#F7D8BC;--sky-bottom:#DCEDE3">
+  <main class="status-page">
+    <h1 data-title>Checking your booking…</h1>
+    <p data-body aria-live="polite"></p>
+    <p><a class="btn btn-quiet" href="/">Back to the site</a></p>
+  </main>
+  <script type="module">
+    import { formatDay, formatTime } from './util.js';
+    const id = new URLSearchParams(location.search).get('booking');
+    const title = document.querySelector('[data-title]');
+    const body = document.querySelector('[data-body]');
+    let tries = 0;
+
+    async function check() {
+      if (!id) { title.textContent = 'No booking to show'; body.textContent = 'Book a session from the main page.'; return; }
+      try {
+        const res = await fetch(`/api/booking?id=${encodeURIComponent(id)}`);
+        if (!res.ok) throw new Error('missing');
+        const b = await res.json();
+        const when = `${formatDay(b.date, { weekday: 'long', month: 'long', day: 'numeric' })} at ${formatTime(b.time)} Mountain Time`;
+        if (b.status === 'confirmed') {
+          title.textContent = 'You’re booked';
+          body.textContent = `${b.offering} on ${when}. I’ll be in touch by email before we meet${b.offering === 'Solarpunkify Your Home' ? ', and your interactive guide follows the call' : ''}. To change the time, write to me@gracensun.com.`;
+        } else if (b.status === 'pending' && tries < 15) {
+          title.textContent = 'Confirming your payment…';
+          body.textContent = `${b.offering} on ${when}. This usually takes a few seconds.`;
+          tries++;
+          setTimeout(check, 2000);
+        } else if (b.status === 'pending') {
+          title.textContent = 'Payment still processing';
+          body.textContent = `Your time is held while Stripe finishes. Refresh this page in a minute, or write to me@gracensun.com if it doesn’t update.`;
+        } else {
+          title.textContent = 'This booking wasn’t completed';
+          body.textContent = 'The payment window closed before checkout finished, so the time was released. You can book again from the main page.';
+        }
+      } catch {
+        title.textContent = 'Booking not found';
+        body.textContent = 'Check the link from your confirmation, or write to me@gracensun.com.';
+      }
+    }
+    check();
+  </script>
+</body>
+</html>
